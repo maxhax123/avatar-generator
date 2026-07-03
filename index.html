@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Roblox Avatar Generator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:opsz@14..32&display=swap" rel="stylesheet">
+<style>
+  :root { --bg: #1a1b1e; --surface: #232529; --border: #2e2e2e; --text: #c1c2c5; --dim: #6b6d72; --blue: #1971c2; --green: #10b981; --red: #ef4444; }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: var(--bg); color: var(--text); font-family: 'Inter', system-ui, -apple-system, sans-serif; min-height: 100vh; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 20px; }
+  .glow-card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+    box-shadow: 0 0 10px var(--blue), 0 0 40px rgba(25,113,194,0.15);
+    transition: box-shadow .25s; padding: 14px;
+    display: flex; flex-direction: column; align-items: center; text-align: center;
+  }
+  input {
+    background: #1e1f22; border: 1px solid var(--border); border-radius: 8px; padding: 10px 14px;
+    color: #e0e0e0; font-size: .9rem; font-family: inherit; outline: none; width: 100%;
+    transition: border-color .2s, box-shadow .2s;
+  }
+  input:focus { border-color: var(--blue); box-shadow: 0 0 8px rgba(25,113,194,0.3); }
+  input::placeholder { color: var(--dim); }
+  button {
+    background: var(--blue); border: none; border-radius: 8px; padding: 10px 20px;
+    color: #fff; font-weight: 500; font-size: .95rem; font-family: inherit; cursor: pointer;
+    transition: background .2s, box-shadow .2s; box-shadow: 0 0 8px rgba(25,113,194,0.3); width: 100%;
+  }
+  button:hover { background: #1a7ad9; box-shadow: 0 0 14px rgba(25,113,194,0.5); }
+  button:disabled { opacity: .4; cursor: not-allowed; box-shadow: none; }
+  .error { background: rgba(220,38,38,.08); border: 1px solid rgba(220,38,38,.25); border-radius: 8px; padding: 10px 14px; color: #f87171; font-size: .85rem; }
+  .tag { display: inline-block; padding: 2px 10px; border-radius: 9999px; font-size: .7rem; font-weight: 500; background: rgba(25,113,194,.12); color: #74b9ff; border: 1px solid rgba(25,113,194,.2); }
+  .thumb { width: 150px; height: 150px; object-fit: contain; border-radius: 8px; background: #111115; }
+  .glow-text { text-shadow: 0 0 12px rgba(25,113,194,.4); }
+
+  /* Live timeline */
+  #log { margin-top: 16px; }
+  .log-entry {
+    display: flex; align-items: center; gap: 10px;
+    padding: 6px 0; font-size: .8rem;
+    opacity: 0; transform: translateY(-4px);
+    animation: fadeIn .3s forwards;
+  }
+  @keyframes fadeIn { to { opacity: 1; transform: translateY(0); } }
+  .log-icon { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; background: var(--border); }
+  .log-icon.active { background: var(--blue); box-shadow: 0 0 6px rgba(25,113,194,.6); animation: pulse 1s ease-in-out infinite; }
+  .log-icon.done { background: var(--green); box-shadow: 0 0 6px rgba(16,185,129,.5); }
+  .log-icon.error { background: var(--red); box-shadow: 0 0 6px rgba(239,68,68,.5); }
+  @keyframes pulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.4); } }
+  .log-msg { color: var(--text); }
+  .log-msg.done { color: var(--green); }
+  .log-msg.error { color: var(--red); }
+</style>
+</head>
+<body>
+
+<header style="max-width:540px;margin:0 auto;padding:40px 16px 24px;text-align:center">
+  <h1 class="glow-text" style="font-size:1.75rem;font-weight:700;color:#fff;letter-spacing:-.02em">
+    Roblox Avatar Generator
+  </h1>
+  <p style="color:var(--dim);font-size:.85rem;margin-top:6px">
+    Enter a username + style prompt — let AI style your avatar.
+  </p>
+</header>
+
+<main style="max-width:540px;margin:0 auto;padding:0 16px 48px">
+
+  <!-- Input -->
+  <div class="card" style="margin-bottom:20px">
+    <div style="display:grid;gap:10px;margin-bottom:12px">
+      <div>
+        <label style="font-size:.75rem;color:var(--dim);margin-bottom:4px;display:block">Roblox Username</label>
+        <input id="user" placeholder="Builderman" />
+      </div>
+      <div>
+        <label style="font-size:.75rem;color:var(--dim);margin-bottom:4px;display:block">Style Prompt</label>
+        <input id="prompt" placeholder="cyberpunk ninja, neon accents" />
+      </div>
+    </div>
+    <button id="go">Generate Avatar</button>
+    <div id="err" class="error" style="margin-top:10px;display:none"></div>
+  </div>
+
+  <!-- Live progress log -->
+  <div id="logWrap" style="display:none;margin-bottom:24px">
+    <div id="log"></div>
+  </div>
+
+  <!-- Results -->
+  <div id="results" style="display:none">
+    <h2 class="glow-text" style="font-size:1.1rem;font-weight:600;color:#fff;text-align:center;margin-bottom:18px">
+      Recommended Items
+    </h2>
+    <div id="grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:14px"></div>
+  </div>
+
+</main>
+
+<footer style="text-align:center;padding:16px;font-size:.75rem;color:var(--dim);border-top:1px solid var(--border)">
+  powered by cloudflare + openrouter + the blood, sweat, and tears of @diggadoodog on Roblox.
+</footer>
+
+<script>
+const WORKER = 'https://avatargen.maxandbudzhaha.workers.dev';
+
+const user = document.getElementById('user');
+const prompt = document.getElementById('prompt');
+const go = document.getElementById('go');
+const err = document.getElementById('err');
+const logWrap = document.getElementById('logWrap');
+const log = document.getElementById('log');
+const results = document.getElementById('results');
+const grid = document.getElementById('grid');
+
+const icons = { active: `<span class="log-icon active"></span>`, done: `<span class="log-icon done"></span>`, error: `<span class="log-icon error"></span>` };
+
+function showErr(m) { err.textContent = m; err.style.display = 'block'; }
+function hideErr() { err.style.display = 'none'; }
+
+function addLog(status, message) {
+  logWrap.style.display = 'block';
+  const entry = document.createElement('div');
+  entry.className = 'log-entry';
+  entry.innerHTML = icons[status] || icons.active;
+  const msg = document.createElement('span');
+  msg.className = 'log-msg' + (status === 'done' ? ' done' : '') + (status === 'error' ? ' error' : '');
+  msg.textContent = message;
+  entry.appendChild(msg);
+  log.appendChild(entry);
+  entry.scrollIntoView({ behavior: 'smooth', block: 'end' });
+}
+function updateLastLog(status, message) {
+  const last = log.lastElementChild;
+  if (!last) return addLog(status, message);
+  last.innerHTML = (icons[status] || icons.active) + `<span class="log-msg${status === 'done' ? ' done' : ''}${status === 'error' ? ' error' : ''}">${message}</span>`;
+  last.scrollIntoView({ behavior: 'smooth', block: 'end' });
+}
+function clearLog() { log.innerHTML = ''; logWrap.style.display = 'none'; }
+
+async function main() {
+  hideErr();
+  const u = user.value.trim();
+  const p = prompt.value.trim();
+  if (!u) return showErr('Enter a Roblox username.');
+  if (!p) return showErr('Enter a style prompt.');
+
+  go.disabled = true;
+  clearLog();
+  results.style.display = 'none';
+  let recommendations = null;
+
+  try {
+    const resp = await fetch(WORKER + '/api/generate-stream', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: u, prompt: p }),
+    });
+
+    const reader = resp.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split('\n');
+      buffer = lines.pop() || ''; // keep incomplete line
+
+      for (const line of lines) {
+        if (!line.trim()) continue;
+        try {
+          const ev = JSON.parse(line);
+          if (ev.step === 'error') {
+            updateLastLog('error', ev.error || 'Error');
+            throw new Error(ev.error || 'Something went wrong');
+          }
+
+          if (ev.status === 'active') {
+            addLog('active', ev.message || 'Working...');
+          } else if (ev.status === 'done') {
+            updateLastLog('done', ev.message || 'Done');
+            if (ev.step === 'done' && ev.recommendations) {
+              recommendations = ev.recommendations;
+            }
+          }
+        } catch (parseErr) {
+          if (parseErr.message !== 'Something went wrong' && !parseErr.message.includes('Something went wrong')) {
+            // JSON parse issue, skip line
+          } else {
+            throw parseErr;
+          }
+        }
+      }
+    }
+
+    if (!recommendations?.length) throw new Error('No recommendations returned.');
+
+    // Brief pause so "Done" is visible
+    await new Promise(r => setTimeout(r, 400));
+    render(recommendations);
+
+  } catch (e) {
+    if (e.message !== 'Something went wrong') {
+      showErr(e.message || 'Something went wrong.');
+    }
+  } finally {
+    go.disabled = false;
+  }
+}
+
+function render(items) {
+  results.style.display = 'block';
+  grid.innerHTML = '';
+  items.forEach(item => {
+    const name = item.name || 'Unknown';
+    const category = item.category || 'Accessories';
+    const reasoning = item.reasoning || '';
+    const thumbSrc = item.thumbSrc;
+
+    const card = document.createElement('div');
+    card.className = 'glow-card';
+
+    let imgHtml;
+    if (thumbSrc) {
+      imgHtml = `<img class="thumb" src="${thumbSrc}" alt="${name}" loading="lazy" onerror="this.outerHTML='<div class=\\'thumb\\' style=\\'display:flex;align-items:center;justify-content:center;font-size:.7rem;color:#555\\'>No Image</div>'">`;
+    } else {
+      imgHtml = `<div class="thumb" style="display:flex;align-items:center;justify-content:center;font-size:.7rem;color:#555">No Image</div>`;
+    }
+
+    card.innerHTML = `
+      ${imgHtml}
+      <h3 style="font-size:.8rem;font-weight:600;color:#fff;margin:8px 0 4px;line-height:1.3">${name}</h3>
+      <span class="tag" style="margin-bottom:6px">${category}</span>
+      <p style="font-size:.75rem;color:var(--dim);margin-bottom:8px;line-height:1.4">${reasoning}</p>
+      <div style="font-size:.75rem;color:var(--dim);border-top:1px solid var(--border);padding-top:8px;width:100%">
+        Go to <strong style="color:#74b9ff">Avatar Editor</strong> → <strong style="color:#74b9ff">${category}</strong> → Equip <strong style="color:#74b9ff">${name}</strong>.
+      </div>
+    `;
+    grid.appendChild(card);
+  });
+}
+
+go.addEventListener('click', main);
+user.addEventListener('keydown', e => e.key === 'Enter' && main());
+prompt.addEventListener('keydown', e => e.key === 'Enter' && main());
+</script>
+</body>
+</html>
